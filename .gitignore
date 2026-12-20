@@ -1,0 +1,4 @@
+data_pdf/
+data_raw/
+results/*.csv
+__pycache__/

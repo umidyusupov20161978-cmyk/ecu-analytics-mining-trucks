@@ -1,0 +1,82 @@
+{
+ "raw": {
+  "shown": 806,
+  "reduction_pct": 0.0,
+  "peak_per_10min": 199,
+  "flood_intervals": 7,
+  "flood_time_pct": 0.18,
+  "chattering_repeats": 549,
+  "distinct_codes_kept": 26,
+  "distinct_codes_total": 26,
+  "level3_missed": 0,
+  "level3_max_delay_s": 0.0
+ },
+ "delay_timer_60s": {
+  "shown": 257,
+  "reduction_pct": 68.1,
+  "peak_per_10min": 7,
+  "flood_intervals": 0,
+  "flood_time_pct": 0.0,
+  "chattering_repeats": 0,
+  "distinct_codes_kept": 26,
+  "distinct_codes_total": 26,
+  "level3_missed": 0,
+  "level3_max_delay_s": 0.0
+ },
+ "delay_timer_300s": {
+  "shown": 140,
+  "reduction_pct": 82.6,
+  "peak_per_10min": 4,
+  "flood_intervals": 0,
+  "flood_time_pct": 0.0,
+  "chattering_repeats": 0,
+  "distinct_codes_kept": 26,
+  "distinct_codes_total": 26,
+  "level3_missed": 0,
+  "level3_max_delay_s": 0.0
+ },
+ "delay_timer_1800s": {
+  "shown": 98,
+  "reduction_pct": 87.8,
+  "peak_per_10min": 4,
+  "flood_intervals": 0,
+  "flood_time_pct": 0.0,
+  "chattering_repeats": 0,
+  "distinct_codes_kept": 26,
+  "distinct_codes_total": 26,
+  "level3_missed": 0,
+  "level3_max_delay_s": 0.0
+ },
+ "episodes": {
+  "shown": 92,
+  "reduction_pct": 88.6,
+  "peak_per_10min": 3,
+  "flood_intervals": 0,
+  "flood_time_pct": 0.0,
+  "chattering_repeats": 0,
+  "distinct_codes_kept": 21,
+  "distinct_codes_total": 26,
+  "level3_missed": 3,
+  "level3_max_delay_s": 0.0
+ },
+ "psr_grouping": {
+  "records": 93,
+  "groups": 73,
+  "multi_code_groups": [
+   {
+    "truck": "7W802691",
+    "module": "Product Link Elite (7W802691)",
+    "first_h": 2243,
+    "last_h": 7743,
+    "n_codes": 3
+   },
+   {
+    "truck": "FDB02067",
+    "module": "VIMS Main 793 (FDB02067)",
+    "first_h": 20959,
+    "last_h": 20978,
+    "n_codes": 13
+   }
+  ]
+ }
+}
