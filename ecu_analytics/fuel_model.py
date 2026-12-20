@@ -54,17 +54,23 @@ def evaluate(df):
     return res
 
 
-def importances(df):
-    m = GradientBoostingRegressor(n_estimators=400, learning_rate=0.03, max_depth=3, subsample=0.8, random_state=SEED)
+def importances(df, train_frac=0.7):
+    """Normalised permutation importance of gradient boosting, measured on the chronological test set."""
     from sklearn.inspection import permutation_importance
+    n_tr = int(len(df) * train_frac)
     X, y = df[FEATURES].values, df['fuel_l'].values
-    m.fit(X, y)
-    pi = permutation_importance(m, X, y, n_repeats=20, random_state=SEED)
-    return dict(sorted(zip(FEATURES, pi.importances_mean / pi.importances_mean.sum()), key=lambda t: -t[1]))
+    m = GradientBoostingRegressor(n_estimators=400, learning_rate=0.03, max_depth=3, subsample=0.8, random_state=SEED)
+    m.fit(X[:n_tr], y[:n_tr])
+    pi = permutation_importance(m, X[n_tr:], y[n_tr:], n_repeats=30, random_state=SEED, scoring='neg_mean_absolute_error')
+    imp = np.clip(pi.importances_mean, 0, None)
+    return dict(sorted(zip(FEATURES, (imp / imp.sum()).round(4).tolist()), key=lambda t: -t[1]))
 
 
 def anomalies(df, z_thr=3.5, contamination=0.03):
-    """Out-of-fold residuals of the best model, scored with a robust z (median/MAD)."""
+    """Observed data: out-of-fold residuals of gradient boosting, robust z (median/MAD), two-sided |z| > z_thr.
+
+    Residual = measured fuel - predicted fuel, so z > 0 means excess fuel and z < 0 means less fuel than expected.
+    """
     y, X = df['fuel_l'].values, df[FEATURES].values
     m = GradientBoostingRegressor(n_estimators=400, learning_rate=0.03, max_depth=3, subsample=0.8, random_state=SEED)
     pred = cross_val_predict(m, X, y, cv=KFold(10, shuffle=True, random_state=SEED))
@@ -74,6 +80,7 @@ def anomalies(df, z_thr=3.5, contamination=0.03):
     out = df[['time', 'fuel_l', 'payload_t', 'total_dist_km']].copy()
     out['pred_l'], out['resid_l'], out['robust_z'] = pred, r, z
     out['flag_residual'] = np.abs(z) > z_thr
+    out['flag_excess'] = z > z_thr
     iso = IsolationForest(contamination=contamination, random_state=SEED).fit(df[FEATURES + ['fuel_l']].values)
     out['flag_iforest'] = iso.predict(df[FEATURES + ['fuel_l']].values) == -1
     return out
@@ -84,6 +91,9 @@ if __name__ == '__main__':
     res = evaluate(df)
     imp = importances(df); print('permutation importance', {k: round(v, 3) for k, v in imp.items()})
     an = anomalies(df); an.to_csv(sys.argv[2] + '/fuel_anomalies.csv', index=False)
-    print('residual flags', int(an.flag_residual.sum()), 'iforest flags', int(an.flag_iforest.sum()),
-          'both', int((an.flag_residual & an.flag_iforest).sum()))
-    json.dump(dict(models=res, importance=imp), open(sys.argv[2] + '/fuel_models.json', 'w'), indent=1)
+    pos = an[an.flag_residual & (an.resid_l > 0)]; neg = an[an.flag_residual & (an.resid_l < 0)]
+    summary = dict(flagged=int(an.flag_residual.sum()), excess=int(len(pos)), deficit=int(len(neg)),
+                   excess_residual_sum_l=round(float(pos.resid_l.sum()), 1), deficit_residual_sum_l=round(float(neg.resid_l.sum()), 1),
+                   iforest_flags=int(an.flag_iforest.sum()), both=int((an.flag_residual & an.flag_iforest).sum()))
+    print(summary)
+    json.dump(dict(models=res, importance_test_set=imp, anomalies_observed=summary), open(sys.argv[2] + '/fuel_models.json', 'w'), indent=1)

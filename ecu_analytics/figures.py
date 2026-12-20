@@ -46,15 +46,16 @@ def fig_categories(codes, out):
         if cid in TEL: return 'Telematics'
         return 'Data link' if int(fmi) in (9, 12) or cid == '248' else 'Sensor circuits'
     codes = codes.assign(category=[cat(c, k) for c, k in zip(codes.code, codes.kind)])
-    hrs = codes.groupby('truck').clock_h.max()
+    # rate of each code uses its own module clock, as in Eq. 1: lambda_i = 1000 n_i / T_module
+    codes['rate'] = 1000 * codes['occurrences'] / codes['clock_h']
     order = ['7W802691', 'KDZ00463', 'A4M00102', 'FDB02067']
     lab = {'7W802691': 'CAT 777\n7W802691', 'KDZ00463': 'CAT 777E\nKDZ00463', 'A4M00102': 'CAT 793\nA4M00102', 'FDB02067': 'CAT 793D\nFDB02067'}
     cats = ['Operational events', 'Fluids and filters', 'Temperature and pressure', 'Sensor circuits', 'Data link', 'Telematics']
     cols = [DARK, BLUE, ORANGE, RED, '#7a7a7a', '#bdbdbd']
-    piv = codes.pivot_table(index='truck', columns='category', values='occurrences', aggfunc='sum').reindex(order).fillna(0)
+    piv = codes.pivot_table(index='truck', columns='category', values='rate', aggfunc='sum').reindex(order).fillna(0)
     fig, ax = plt.subplots(figsize=(W, 2.2)); b = np.zeros(4); x = np.arange(4)
     for c, cl in zip(cats, cols):
-        v = (piv.get(c, 0) / hrs.reindex(order) * 1000).values
+        v = piv[c].values if c in piv else np.zeros(4)
         ax.bar(x, v, bottom=b, color=cl, label=c, width=0.6); b += v
     ax.set_xticks(x, [lab[t] for t in order], fontsize=7); ax.set_ylabel('Occurrences per 1000 h')
     ax.legend(fontsize=6, frameon=False, loc='upper left')
@@ -83,10 +84,15 @@ def fig_model(an, inj, out):
     a1.scatter(an.pred_l[~ok], an.fuel_l[~ok], s=5, color=RED, lw=0)
     lim = [0, max(an.fuel_l.max(), an.pred_l.max()) * 1.03]; a1.plot(lim, lim, color=GREY, lw=0.6)
     a1.set_xlabel('Predicted fuel, L'); a1.set_ylabel('Measured fuel, L'); a1.text(0.03, 0.97, '(a)', transform=a1.transAxes, va='top')
-    sty = {'Boosting residual': (RED, 'o'), 'Linear residual': (DARK, 's'), 'Specific fuel rule': (ORANGE, '^'), 'Isolation forest': (GREY, 'v')}
+    sty = {'Boosting residual': (RED, 'o'), 'Random forest residual': ('#8c6bb1', 'D'), 'Linear residual': (DARK, 's'),
+           'Specific fuel rule': (ORANGE, '^'), 'Isolation forest': (GREY, 'v')}
+    inj = inj[inj.protocol == 'chrono']
+    off = {'Boosting residual': -0.9, 'Random forest residual': -0.3, 'Linear residual': 0.3, 'Specific fuel rule': 0.9, 'Isolation forest': 0}
     for name, g in inj.groupby('detector'):
-        c, m = sty[name]; a2.plot(g.delta * 100, g.f1, marker=m, ms=3, color=c, lw=0.8, label=name)
-    a2.set_xlabel('Injected excess fuel, %'); a2.set_ylabel('F1 score'); a2.set_ylim(0, 1.32); a2.set_yticks([0, 0.2, 0.4, 0.6, 0.8, 1.0])
+        c, m = sty[name]
+        a2.errorbar(g.delta * 100 + off[name], g.f1_mean, yerr=g.f1_std, marker=m, ms=2.5, color=c, lw=0.8,
+                    elinewidth=0.5, capsize=1.2, label=name.replace(' residual', ''))
+    a2.set_xlabel('Injected excess fuel, %'); a2.set_ylabel('F1 score'); a2.set_ylim(0, 1.7); a2.set_yticks([0, 0.2, 0.4, 0.6, 0.8, 1.0])
     a2.legend(fontsize=5.2, frameon=False, loc='upper left', bbox_to_anchor=(0.0, 1.04)); a2.text(0.9, 0.97, '(b)', transform=a2.transAxes, va='top')
     fig.tight_layout(w_pad=0.8); fig.savefig(out + '/fig4.png', dpi=DPI, bbox_inches='tight'); plt.close(fig)
 
