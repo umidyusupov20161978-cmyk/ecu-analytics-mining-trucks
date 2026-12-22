@@ -1,6 +1,8 @@
 """Validate fuel anomaly detectors by injecting known excess-fuel faults into real haul cycles.
 
-Two protocols:
+Three protocols:
+  validation  (detector selection) everything is fitted on the first 70% of the training period and
+          faults are injected into the remaining 30% of the training period; the test period is not used.
   cv      (exploratory) faults are injected into a random 3% of all cycles and residuals come from
           10-fold cross-validation, so injected cycles can also appear in training folds.
   chrono  (main) models, residual median and MAD, and detector thresholds are fitted on the first 70%
@@ -41,7 +43,7 @@ def score(flag, truth):
 
 def chrono_detectors_fit(df, train_frac=0.7, frac=0.03):
     """Fit everything on the training period once (it does not depend on the injected faults)."""
-    n_tr = int(len(df) * train_frac)
+    n_tr = int(len(df) * train_frac) if train_frac < 1 else int(train_frac)
     X, y = df[FEATURES].values, df['fuel_l'].values
     cv = KFold(10, shuffle=True, random_state=SEED)
     fitted = {}
@@ -56,7 +58,8 @@ def chrono_detectors_fit(df, train_frac=0.7, frac=0.03):
     return n_tr, fitted
 
 
-def chrono_flags(df, y, n_tr, fitted, z_thr):
+def chrono_flags(df, y, n_tr, fitted, z_thr, n_end=None):
+    df = df.iloc[:n_end]; y = y[:n_end]
     X = df[FEATURES].values[n_tr:]; yt = y[n_tr:]
     out = {}
     for name, (m, mm) in fitted.items():
@@ -69,9 +72,14 @@ def chrono_flags(df, y, n_tr, fitted, z_thr):
     return out
 
 
-def run_chrono(df, deltas=(0.10, 0.15, 0.20, 0.30), reps=10, frac=0.03, z_thr=3.5):
+def run_chrono(df, deltas=(0.10, 0.15, 0.20, 0.30), reps=10, frac=0.03, z_thr=3.5, validation=False):
+    """All detectors are scored on the same injected cycles in every repetition."""
     rng = np.random.default_rng(SEED)
-    n_tr, fitted = chrono_detectors_fit(df, frac=frac)
+    if validation:                                   # inner split of the training period only
+        n_end = int(len(df) * 0.7); df = df.iloc[:n_end].reset_index(drop=True)
+        n_tr, fitted = chrono_detectors_fit(df, train_frac=int(n_end * 0.7), frac=frac)
+    else:
+        n_tr, fitted = chrono_detectors_fit(df, frac=frac)
     n_te = len(df) - n_tr; k = int(round(frac * n_te))
     rows = []
     for d in deltas:
@@ -81,7 +89,7 @@ def run_chrono(df, deltas=(0.10, 0.15, 0.20, 0.30), reps=10, frac=0.03, z_thr=3.
             truth = np.zeros(len(y), bool); truth[idx] = True
             y[idx] *= 1 + d
             for name, flag in chrono_flags(df, y, n_tr, fitted, z_thr).items():
-                rows.append(dict(protocol='chrono', delta=d, rep=rep, detector=name, **score(flag, truth[n_tr:])))
+                rows.append(dict(protocol='validation' if validation else 'chrono', delta=d, rep=rep, detector=name, **score(flag, truth[n_tr:])))
     return pd.DataFrame(rows), dict(train=n_tr, test=n_te, injected_per_rep=k)
 
 
@@ -107,8 +115,10 @@ def run_cv(df, deltas=(0.10, 0.15, 0.20, 0.30), reps=10, frac=0.03, z_thr=3.5):
 
 if __name__ == '__main__':
     df = pd.read_csv(sys.argv[1], parse_dates=['time'])
-    protocols = sys.argv[3:] or ['chrono', 'cv']
+    protocols = sys.argv[3:] or ['validation', 'chrono', 'cv']
     parts = []
+    if 'validation' in protocols:
+        va, info = run_chrono(df, validation=True); print('validation split', info, flush=True); parts.append(va)
     if 'chrono' in protocols:
         ch, info = run_chrono(df); print('chronological split', info, flush=True); parts.append(ch)
     if 'cv' in protocols:

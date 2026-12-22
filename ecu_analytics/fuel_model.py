@@ -54,6 +54,24 @@ def evaluate(df):
     return res
 
 
+def select_model(df, train_frac=0.7, inner_frac=0.7):
+    """Model selection inside the training period only.
+
+    The first `train_frac` of cycles form the training period (the last part stays untouched for the
+    final test). Inside it, every model is fitted on the first `inner_frac` and scored on the rest
+    (chronological validation). The model with the lowest validation MAE is selected.
+    """
+    n_tr = int(len(df) * train_frac); n_in = int(n_tr * inner_frac)
+    y = df['fuel_l'].values
+    val = {}
+    for name, (m, cols) in models().items():
+        X = df[cols].values
+        m.fit(X[:n_in], y[:n_in]); val[name] = metrics(y[n_in:n_tr], m.predict(X[n_in:n_tr]))
+        print(f"{name:24s} validation MAE {val[name]['MAE']:6.2f} RMSE {val[name]['RMSE']:6.2f} R2 {val[name]['R2']:.3f}")
+    best = min(val, key=lambda k: val[k]['MAE'])
+    return dict(inner_train=n_in, validation=n_tr - n_in, test=len(df) - n_tr, selected=best, metrics=val)
+
+
 def importances(df, train_frac=0.7):
     """Normalised permutation importance of gradient boosting, measured on the chronological test set."""
     from sklearn.inspection import permutation_importance
@@ -88,7 +106,9 @@ def anomalies(df, z_thr=3.5, contamination=0.03):
 
 if __name__ == '__main__':
     df = pd.read_csv(sys.argv[1], parse_dates=['time'])
+    assert df[FEATURES + ['fuel_l', 'total_dist_km']].notna().all().all(), 'missing values'
     res = evaluate(df)
+    sel = select_model(df); print('selected on validation:', sel['selected'], sel['inner_train'], sel['validation'], sel['test'])
     imp = importances(df); print('permutation importance', {k: round(v, 3) for k, v in imp.items()})
     an = anomalies(df); an.to_csv(sys.argv[2] + '/fuel_anomalies.csv', index=False)
     pos = an[an.flag_residual & (an.resid_l > 0)]; neg = an[an.flag_residual & (an.resid_l < 0)]
@@ -96,4 +116,4 @@ if __name__ == '__main__':
                    excess_residual_sum_l=round(float(pos.resid_l.sum()), 1), deficit_residual_sum_l=round(float(neg.resid_l.sum()), 1),
                    iforest_flags=int(an.flag_iforest.sum()), both=int((an.flag_residual & an.flag_iforest).sum()))
     print(summary)
-    json.dump(dict(models=res, importance_test_set=imp, anomalies_observed=summary), open(sys.argv[2] + '/fuel_models.json', 'w'), indent=1)
+    json.dump(dict(models=res, selection=sel, importance_test_set=imp, anomalies_observed=summary), open(sys.argv[2] + '/fuel_models.json', 'w'), indent=1)

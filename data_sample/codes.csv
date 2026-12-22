@@ -1,0 +1,4 @@
+truck,module,kind,code,description,occurrences,first_h,last_h,clock_h
+TRUCK01,Engine,D,41-4,Sensor supply voltage low,3,1200,1500,4000
+TRUCK01,Engine,D,100-1,Engine oil pressure low,1,1200,1500,4000
+TRUCK01,Transmission,E,E0177,High oil temperature,2,2100,2400,3900

@@ -7,7 +7,9 @@ Methods compared on the same event stream:
   episodes       proposed method: events of one source (MID + CID, or VIMS parameter) are merged
                  into episodes separated by gaps longer than `gap`; an episode is shown once when
                  it opens and again only if its severity level rises; episodes whose rate exceeds
-                 `chatter_rate` per hour are tagged as intermittent circuits.
+                 `chatter_rate` per hour are tagged as suspected intermittent circuits. The episode
+                 record lists every code of the episode, so codes that are not announced separately
+                 remain visible in the summary.
 """
 import re
 import sys
@@ -60,7 +62,8 @@ def episodes(ev, gap='30min', chatter_rate=20.0):
             dur_h = max((e['time'].iloc[-1] - e['time'].iloc[0]).total_seconds() / 3600, 1 / 60)
             rate = len(e) / dur_h if len(e) > 1 else 0.0
             eps.append(dict(source=src, start=e['time'].iloc[0], end=e['time'].iloc[-1], n=len(e),
-                            max_level=int(e['level'].max()), rate_per_h=round(rate, 1),
+                            max_level=int(e['level'].max()), codes=';'.join(sorted(e['code'].unique())),
+                            rate_per_h=round(rate, 1),
                             intermittent=bool(len(e) >= 10 and rate >= chatter_rate)))
     return ev, pd.DataFrame(eps).sort_values('start').reset_index(drop=True)
 
@@ -112,10 +115,53 @@ def intermittent_vs_timer(ev, eps, td=1800):
     rows = []
     for _, e in eps[eps.intermittent].iterrows():
         m = (dt.source == e.source) & (dt.time >= e.start) & (dt.time <= e.end)
-        rows.append(dict(source=e.source, start=str(e.start), duration_min=round((e.end - e.start).total_seconds() / 60, 1),
+        rows.append(dict(source=e.source, start=str(e.start), duration_s=int((e.end - e.start).total_seconds()),
+                         duration_min=round((e.end - e.start).total_seconds() / 60, 2),
                          events=int(e.n), rate_per_h=e.rate_per_h, shown_by_timer=int(dt[m].shown.sum()),
                          shown_by_episodes=1, episode_summary_kept=True))
     return rows
+
+
+def online_tags(ev, gap='30min', m_min=10, chatter_rate=20.0):
+    """Causal (online) version of the intermittent tag.
+
+    Events are processed in time order. An episode is open while the gap to the previous event of the
+    same source is <= gap. After every event k of an open episode the running rate
+    k / max(t_k - t_s, 1 min) is computed; the episode is tagged at the first event with k >= m_min and
+    running rate >= chatter_rate. Returns one row per tagged episode with the delay of the tag.
+    """
+    ev = ev.copy(); ev['source'] = ev.apply(source_key, axis=1)
+    rows = []
+    for src, g in ev.groupby('source', sort=False):
+        t = g.sort_values('time')['time']
+        epi = (t.diff() > pd.Timedelta(gap)).cumsum()
+        for _, e in t.groupby(epi):
+            ts = e.iloc[0]
+            for k, tk in enumerate(e, start=1):
+                rate = k / max((tk - ts).total_seconds() / 3600, 1 / 60)
+                if k >= m_min and rate >= chatter_rate:
+                    rows.append(dict(source=src, start=str(ts), tagged_at_event=k,
+                                     tag_delay_s=(tk - ts).total_seconds(), events=len(e)))
+                    break
+    return rows
+
+
+def sensitivity(ev, gaps=('10min', '30min', '60min', '120min'), m_values=(5, 10, 20), r_values=(10, 20, 40)):
+    """Sensitivity of the episode method to the gap G and of the intermittent tag to m and r."""
+    rows = []
+    for gap in gaps:
+        e2, eps = episodes(ev, gap=gap)
+        k = kpis(e2, ev)
+        for m_min in m_values:
+            for r in r_values:
+                tag = eps[(eps.n >= m_min) & (eps.rate_per_h >= r)]
+                rows.append(dict(gap=gap, m=m_min, r=r, shown=k['shown'], reduction_pct=k['reduction_pct'],
+                                 peak_per_10min=k['peak_per_10min'], codes_kept=k['codes_kept'],
+                                 level3_codes_not_shown=len(k['level3_codes_not_shown']),
+                                 level3_sources_missed=k['level3_sources_missed'],
+                                 intermittent_episodes=int(len(tag)), intermittent_sources=int(tag.source.nunique()),
+                                 events_in_intermittent=int(tag.n.sum())))
+    return pd.DataFrame(rows)
 
 
 def group_psr(codes):
@@ -141,6 +187,11 @@ if __name__ == '__main__':
     print('ALL EVENTS'); print(pd.DataFrame(res_all).T[cols].to_string())
     print('WITHOUT CID 796, n =', len(ev_wo)); print(pd.DataFrame(res_wo).T[cols].to_string())
     print(pd.DataFrame(out['intermittent_episodes']).to_string())
+    sens = sensitivity(ev); sens.to_csv(sys.argv[3] + '/episode_sensitivity.csv', index=False)
+    print(sens.to_string())
+    out['sensitivity'] = sens.to_dict('records')
+    out['online_tags'] = online_tags(ev)
+    print(pd.DataFrame(out['online_tags']).to_string())
     codes = pd.read_csv(sys.argv[2])
     groups, gs = group_psr(codes)
     print('PSR', gs['records'], 'records ->', gs['groups'], 'groups')

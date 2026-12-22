@@ -1,0 +1,42 @@
+{
+ "pad_0min": {
+  "flagged": {
+   "cycles": 32,
+   "with_event": 4,
+   "with_event_pct": 12.5,
+   "with_event_excl_CID796": 4
+  },
+  "flagged_excess": {
+   "cycles": 15,
+   "with_event": 3,
+   "with_event_pct": 20.0,
+   "with_event_excl_CID796": 3
+  },
+  "not_flagged": {
+   "cycles": 694,
+   "with_event": 83,
+   "with_event_pct": 12.0,
+   "with_event_excl_CID796": 59
+  }
+ },
+ "pad_30min": {
+  "flagged": {
+   "cycles": 32,
+   "with_event": 6,
+   "with_event_pct": 18.8,
+   "with_event_excl_CID796": 6
+  },
+  "flagged_excess": {
+   "cycles": 15,
+   "with_event": 4,
+   "with_event_pct": 26.7,
+   "with_event_excl_CID796": 4
+  },
+  "not_flagged": {
+   "cycles": 694,
+   "with_event": 140,
+   "with_event_pct": 20.2,
+   "with_event_excl_CID796": 113
+  }
+ }
+}

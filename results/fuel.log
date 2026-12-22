@@ -1,0 +1,10 @@
+Linear, distance only    CV MAE  13.71±1.25 RMSE  19.48 R2 0.884 | time split MAE  10.80 RMSE  13.72 R2 0.864
+Multiple linear          CV MAE   7.22±0.98 RMSE  11.88 R2 0.957 | time split MAE   7.53 RMSE   9.81 R2 0.930
+Ridge                    CV MAE   7.22±0.97 RMSE  11.87 R2 0.957 | time split MAE   7.52 RMSE   9.81 R2 0.930
+k-nearest neighbours     CV MAE   9.44±1.87 RMSE  18.04 R2 0.899 | time split MAE  10.23 RMSE  13.94 R2 0.860
+MLP neural network       CV MAE   6.31±1.03 RMSE  11.14 R2 0.960 | time split MAE   7.05 RMSE  10.99 R2 0.913
+Random forest            CV MAE   5.75±1.38 RMSE  13.36 R2 0.941 | time split MAE   5.61 RMSE   7.80 R2 0.956
+Gradient boosting        CV MAE   5.76±1.39 RMSE  12.81 R2 0.946 | time split MAE   5.50 RMSE   7.93 R2 0.955
+permutation importance {'loaded_travel_min': 0.838, 'loaded_dist_km': 0.065, 'empty_stop_min': 0.022, 'load_stop_min': 0.021, 'empty_travel_min': 0.019, 'empty_dist_km': 0.017, 'shift_count': 0.015, 'payload_t': 0.001, 'passes': 0.001, 'load_min': 0.0}
+{'flagged': 32, 'excess': 15, 'deficit': 17, 'excess_residual_sum_l': 1054.7, 'deficit_residual_sum_l': -559.2, 'iforest_flags': 22, 'both': 6}
+figures written to results
